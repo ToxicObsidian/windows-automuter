@@ -1,5 +1,6 @@
 #include "tray.h"
 #include "settings.h"
+#include "resource.h"
 
 #include <shellapi.h>
 #include <windowsx.h>
@@ -11,9 +12,10 @@ constexpr UINT trayIconId = 1;
 constexpr UINT_PTR trayRetryTimer = 1;
 constexpr UINT exitCommand = 1;
 constexpr UINT hideCommand = 2;
-constexpr UINT registerStartupCommand = 3;
-constexpr UINT removeStartupCommand = 4;
-constexpr UINT autoUnmuteCommand = 5;
+constexpr UINT autoStartupCommand = 3;
+constexpr UINT autoUnmuteCommand = 4;
+constexpr UINT languageCommandBase = 5;
+constexpr UINT languageCount = ARRAYSIZE(supportedLanguages);
 
 UINT taskbarCreatedMessage = 0;
 bool trayVisible = true;
@@ -33,7 +35,12 @@ void addTray(HWND window)
     NOTIFYICONDATAW data = iconData(window);
     data.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_SHOWTIP;
     data.uCallbackMessage = trayMessage;
-    data.hIcon = LoadIconW(nullptr, IDI_APPLICATION);
+    data.hIcon = static_cast<HICON>(LoadImageW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(IDI_AUTOMUTER),
+                                              IMAGE_ICON, GetSystemMetrics(SM_CXSMICON),
+                                              GetSystemMetrics(SM_CYSMICON), LR_SHARED));
+    if (!data.hIcon) {
+        data.hIcon = LoadIconW(nullptr, IDI_APPLICATION);
+    }
     lstrcpynW(data.szTip, L"windows-automuter", ARRAYSIZE(data.szTip));
 
     if (Shell_NotifyIconW(NIM_ADD, &data) || Shell_NotifyIconW(NIM_MODIFY, &data)) {
@@ -57,17 +64,32 @@ void showMenu(HWND window, POINT position)
         return;
     }
 
-    AppendMenuW(menu, MF_STRING | (isAutoUnmuteEnabled() ? MF_CHECKED : MF_UNCHECKED),
-                autoUnmuteCommand, L"自动解除静音");
+    const Language language = getLanguage();
+    const Translation& text = getTranslation(language);
 
-    if (isStartupEnabled()) {
-        AppendMenuW(menu, MF_STRING, removeStartupCommand, L"移除自启动");
-    } else {
-        AppendMenuW(menu, MF_STRING, registerStartupCommand, L"注册自启动");
+    AppendMenuW(menu, MF_STRING | (isAutoUnmuteEnabled() ? MF_CHECKED : MF_UNCHECKED),
+                autoUnmuteCommand, text.autoUnmute);
+
+    const bool startupRegistered = isStartupRegistered();
+    AppendMenuW(menu, MF_STRING | (startupRegistered ? MF_CHECKED : MF_UNCHECKED),
+                autoStartupCommand, text.autoStartup);
+    AppendMenuW(menu, MF_STRING, hideCommand, text.hideTray);
+
+    HMENU languageMenu = CreatePopupMenu();
+    if (languageMenu) {
+        for (UINT index = 0; index < languageCount; ++index) {
+            const Language option = supportedLanguages[index];
+            const UINT flags = language == option ? MF_CHECKED : MF_UNCHECKED;
+            AppendMenuW(languageMenu, MF_STRING | flags, languageCommandBase + index,
+                        getTranslation(option).languageName);
+        }
+        if (!AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(languageMenu), text.languageMenu)) {
+            DestroyMenu(languageMenu);
+        }
     }
-    AppendMenuW(menu, MF_STRING, hideCommand, L"隐藏托盘");
+
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-    AppendMenuW(menu, MF_STRING, exitCommand, L"退出 automuter");
+    AppendMenuW(menu, MF_STRING, exitCommand, text.exit);
 
     SetForegroundWindow(window);
     const UINT command = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON,
@@ -85,17 +107,23 @@ void showMenu(HWND window, POINT position)
             removeTray(window);
             return;
         }
-        showError(window, L"无法保存配置，托盘仍会显示。");
+        showError(window, text.hideTrayError);
         break;
-    case registerStartupCommand:
-    case removeStartupCommand:
-        if (!setStartupEnabled(command == registerStartupCommand)) {
-            showError(window, L"无法保存自启动设置或更新当前用户的自启动快捷方式。");
+    case autoStartupCommand:
+        if (!setStartupEnabled(!startupRegistered)) {
+            showError(window, text.startupError);
         }
         break;
     case autoUnmuteCommand:
         if (!saveAutoUnmuteSetting(!isAutoUnmuteEnabled())) {
-            showError(window, L"无法保存自动解除静音设置。");
+            showError(window, text.autoUnmuteError);
+        }
+        break;
+    default:
+        if (command >= languageCommandBase && command < languageCommandBase + languageCount) {
+            if (!saveLanguageSetting(supportedLanguages[command - languageCommandBase])) {
+                showError(window, text.languageError);
+            }
         }
         break;
     }

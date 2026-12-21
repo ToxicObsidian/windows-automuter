@@ -10,7 +10,7 @@ namespace {
 
 using Path = wchar_t[32768];
 bool autoUnmuteEnabled = true;
-bool autoStartupEnabled = true;
+Language currentLanguage = Language::english;
 
 bool knownFolderFile(REFKNOWNFOLDERID folder, const wchar_t* filename,
                      Path& path, DWORD flags = 0)
@@ -52,11 +52,15 @@ bool loadEnabledSetting(const wchar_t* section, const wchar_t* key)
     return !(value[0] == L'0' && value[1] == L'\0');
 }
 
-bool saveEnabledSetting(const wchar_t* section, const wchar_t* key, bool enabled)
+bool saveSetting(const wchar_t* section, const wchar_t* key, const wchar_t* value)
 {
     Path path;
-    return configPath(path) && WritePrivateProfileStringW(section, key,
-                                                          enabled ? L"1" : L"0", path);
+    return configPath(path) && WritePrivateProfileStringW(section, key, value, path);
+}
+
+bool saveEnabledSetting(const wchar_t* section, const wchar_t* key, bool enabled)
+{
+    return saveSetting(section, key, enabled ? L"1" : L"0");
 }
 
 bool startupPath(Path& path, DWORD flags = KF_FLAG_DONT_VERIFY)
@@ -181,6 +185,39 @@ bool synchronizeStartupShortcut(bool enabled)
 
 } // namespace
 
+void loadLanguageSetting()
+{
+    currentLanguage = Language::english;
+
+    Path path;
+    if (!configPath(path)) {
+        return;
+    }
+
+    wchar_t value[32]{};
+    GetPrivateProfileStringW(L"General", L"Language", L"", value, ARRAYSIZE(value), path);
+    currentLanguage = languageFromCode(value);
+    const wchar_t* code = getTranslation(currentLanguage).code;
+    if (wcscmp(value, code) != 0 && !WritePrivateProfileStringW(L"General", L"Language", code, path)) {
+        OutputDebugStringW(L"windows-automuter: failed to initialize language setting.\n");
+    }
+}
+
+Language getLanguage()
+{
+    return currentLanguage;
+}
+
+bool saveLanguageSetting(Language language)
+{
+    if (!saveSetting(L"General", L"Language", getTranslation(language).code)) {
+        return false;
+    }
+
+    currentLanguage = language;
+    return true;
+}
+
 bool loadTrayVisibility()
 {
     return loadEnabledSetting(L"Tray", L"Visible");
@@ -213,15 +250,21 @@ bool saveAutoUnmuteSetting(bool enabled)
 
 void loadAutoStartupSetting()
 {
-    autoStartupEnabled = loadEnabledSetting(L"Startup", L"AutoStartup");
-    if (!synchronizeStartupShortcut(autoStartupEnabled)) {
+    const bool enabled = loadEnabledSetting(L"Startup", L"AutoStartup");
+    if (!synchronizeStartupShortcut(enabled)) {
         OutputDebugStringW(L"windows-automuter: failed to synchronize startup shortcut.\n");
     }
 }
 
-bool isStartupEnabled()
+bool isStartupRegistered()
 {
-    return autoStartupEnabled;
+    Path path;
+    if (!startupPath(path)) {
+        return false;
+    }
+
+    const DWORD attributes = GetFileAttributesW(path);
+    return attributes != INVALID_FILE_ATTRIBUTES && !(attributes & FILE_ATTRIBUTE_DIRECTORY);
 }
 
 bool setStartupEnabled(bool enabled)
@@ -230,6 +273,5 @@ bool setStartupEnabled(bool enabled)
         return false;
     }
 
-    autoStartupEnabled = enabled;
     return synchronizeStartupShortcut(enabled);
 }

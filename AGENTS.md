@@ -11,7 +11,8 @@
 
 - **事件监听**：使用不可见的 Win32 顶层窗口和消息循环，通过 `WTSRegisterSessionNotification` 订阅当前用户会话的锁屏和解锁事件，通过 `WM_POWERBROADCAST` 接收系统睡眠事件。
 - **音频控制**：使用 Windows Core Audio API，在收到事件时获取当前默认播放设备（`IMMDeviceEnumerator::GetDefaultAudioEndpoint`），通过 `IAudioEndpointVolume::SetMute` 设置或解除设备静音。
-- **系统托盘**：使用 Win32 Shell 通知区域图标提供退出、隐藏托盘、自动解除静音及自启动管理菜单，在程序退出时删除图标。
+- **系统托盘**：使用 Win32 Shell 通知区域图标提供退出、隐藏托盘、自动解除静音及自启动管理菜单，在程序退出时删除图标。图标以 Windows 资源形式嵌入可执行文件。
+- **国际化**：集中管理英语、简体中文和繁体中文的界面文本，默认使用英语。通过托盘语言子菜单即时切换语言，并持久化到 INI 配置文件。
 - **配置与自启动**：在当前用户主目录保存 `windows-automuter.ini`，持久化托盘显示、自动解除静音和自启动状态。自启动默认开启，每次启动时按配置刷新或移除当前用户 Startup 文件夹中的 `windows-automuter.lnk`。快捷方式通过系统 PowerShell 检查当前可执行文件的路径，存在时启动程序，缺失时删除自身。
 - **生命周期**：程序在当前用户会话内单实例运行，初始化 COM 和事件监听，在退出时释放接口并注销通知。
-- **项目结构**：应用入口、系统事件处理和音频控制位于 `src/main.cpp`，托盘及配置分别位于 `src/tray.cpp` 和 `src/settings.cpp`，使用 CMake 管理构建。
+- **项目结构**：应用入口、系统事件处理和音频控制位于 `src/main.cpp`，托盘、配置及国际化分别位于 `src/tray.cpp`、`src/settings.cpp` 和 `src/i18n.cpp`，图标等 Windows 资源位于 `resources/`。使用 CMake 管理构建，默认可执行文件名为 `automuter.exe`。

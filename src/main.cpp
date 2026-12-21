@@ -90,6 +90,7 @@ LRESULT CALLBACK windowProc(HWND window, UINT message, WPARAM wParam, LPARAM lPa
 
 int run(HINSTANCE instance)
 {
+    loadLanguageSetting();
     loadAutoUnmuteSetting();
 
     WNDCLASSW windowClass{};
