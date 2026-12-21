@@ -6,12 +6,13 @@
 - 用户锁屏或系统进入睡眠时，将当时的默认音频输出设备静音。
 - 用户解锁会话时默认自动解除当前默认音频输出设备的静音，可通过设置关闭此功能。
 - 运行期间监听默认音频输出设备切换，锁屏时自动静音新切入的设备，解锁后切回本次运行中已被静音的设备时按配置解除静音。
+- 锁屏期间每 5 秒检查当前默认输出设备的静音状态，发现已解除静音时重新静音。
 - 尽量减少资源占用和第三方依赖，使用事件驱动的方式处理系统状态变化。
 
 ## 架构
 
 - **事件监听**：使用不可见的 Win32 顶层窗口和消息循环，通过 `WTSRegisterSessionNotification` 订阅当前用户会话的锁屏和解锁事件，通过 `WM_POWERBROADCAST` 接收系统睡眠事件。
-- **音频控制**：通过 `IMMNotificationClient` 监听默认播放设备变化，将通知转发到窗口线程统一处理。使用 `IMMDeviceEnumerator::GetDefaultAudioEndpoint` 获取当前输出设备，以终结点 ID 记录本次运行中尚待解除静音的设备，并通过 `IAudioEndpointVolume::SetMute` 控制静音状态。
+- **音频控制**：通过 `IMMNotificationClient` 监听默认播放设备变化，将通知转发到窗口线程统一处理。使用 `IMMDeviceEnumerator::GetDefaultAudioEndpoint` 获取当前输出设备，以终结点 ID 记录本次运行中尚待解除静音的设备，并通过 `IAudioEndpointVolume::GetMute` 和 `SetMute` 检查与控制静音状态。锁屏时启动 5 秒窗口定时器，解锁或退出时停止定时检查。
 - **系统托盘**：使用 Win32 Shell 通知区域图标提供退出、隐藏托盘、自动解除静音及自启动管理菜单，在程序退出时删除图标。图标以 Windows 资源形式嵌入可执行文件。
 - **国际化**：集中管理英语、简体中文和繁体中文的界面文本，默认使用英语。通过托盘语言子菜单即时切换语言，并持久化到 INI 配置文件。
 - **配置与自启动**：在当前用户主目录保存 `windows-automuter.ini`，统一在 `[automuter]` 中持久化 `Language`、`TrayVisible`、`AutoUnmute` 和 `AutoStartup`。自启动默认开启，每次启动时按配置刷新或移除当前用户 Startup 文件夹中的 `windows-automuter.lnk`。快捷方式通过系统 PowerShell 检查当前可执行文件的路径，存在时启动程序，缺失时删除自身。

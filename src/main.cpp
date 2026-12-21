@@ -37,9 +37,9 @@ LRESULT CALLBACK windowProc(HWND window, UINT message, WPARAM wParam, LPARAM lPa
 
     case WM_WTSSESSION_CHANGE:
         if (wParam == WTS_SESSION_LOCK) {
-            onSessionLock();
+            onSessionLock(window);
         } else if (wParam == WTS_SESSION_UNLOCK) {
-            onSessionUnlock();
+            onSessionUnlock(window);
         }
         return 0;
 

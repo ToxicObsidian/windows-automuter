@@ -24,7 +24,7 @@ cmake --build build
 
 Run `build/automuter.exe`. Click its system tray icon to access the menu.
 
-The application monitors changes to the default playback device. Devices selected while the session is locked are muted automatically. During the same application session, switching back to a device muted by automuter restores its sound if the Windows session is unlocked and **Auto unmute** is enabled.
+The application monitors changes to the default playback device. Devices selected while the session is locked are muted automatically. During a lock, the application also checks the default device every five seconds and mutes it again if necessary. During the same application session, switching back to a device muted by automuter restores its sound if the Windows session is unlocked and **Auto unmute** is enabled.
 
 - **Auto unmute** — Automatically unmute the default playback device on session unlock and when returning to an automatically muted device.
 - **Autostart** — Toggle automatic startup at sign-in. A checkmark indicates that startup is registered.

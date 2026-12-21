@@ -12,6 +12,8 @@ namespace {
 
 constexpr UINT defaultDeviceChangedMessage = WM_APP + 2;
 constexpr UINT_PTR notificationRetryTimer = 2;
+constexpr UINT_PTR lockedMuteCheckTimer = 3;
+constexpr UINT lockedMuteCheckIntervalMs = 5000;
 
 class EndpointNotificationClient final : public IMMNotificationClient {
 public:
@@ -93,7 +95,12 @@ HRESULT setEndpointMute(IMMDevice* device, bool muted)
     HRESULT result = device->Activate(__uuidof(IAudioEndpointVolume), CLSCTX_ALL,
                                       nullptr, reinterpret_cast<void**>(&volume));
     if (SUCCEEDED(result)) {
-        result = volume->SetMute(muted ? TRUE : FALSE, nullptr);
+        BOOL alreadyMuted = FALSE;
+        if (muted && SUCCEEDED(volume->GetMute(&alreadyMuted)) && alreadyMuted) {
+            result = S_FALSE;
+        } else {
+            result = volume->SetMute(muted ? TRUE : FALSE, nullptr);
+        }
         volume->Release();
     }
     return result;
@@ -175,12 +182,19 @@ void initializeAudio(HWND window, bool locked)
         OutputDebugStringW(L"windows-automuter: failed to register audio notifications; retrying.\n");
         SetTimer(window, notificationRetryTimer, 5000, nullptr);
     }
-    updateCurrentOutput(sessionLocked ? OutputUpdate::mute : OutputUpdate::observe);
+    if (sessionLocked) {
+        onSessionLock(window);
+    } else {
+        updateCurrentOutput(OutputUpdate::observe);
+    }
 }
 
 void stopAudio(HWND window)
 {
+    sessionLocked = false;
+    systemSuspending = false;
     KillTimer(window, notificationRetryTimer);
+    KillTimer(window, lockedMuteCheckTimer);
     if (notificationClient) {
         enumerator->UnregisterEndpointNotificationCallback(notificationClient);
     }
@@ -194,8 +208,6 @@ void stopAudio(HWND window)
     }
     currentDeviceId.clear();
     mutedDevices.clear();
-    sessionLocked = false;
-    systemSuspending = false;
 }
 
 bool handleAudioMessage(HWND window, UINT message, WPARAM wParam)
@@ -212,19 +224,30 @@ bool handleAudioMessage(HWND window, UINT message, WPARAM wParam)
         }
         return true;
     }
+    if (message == WM_TIMER && wParam == lockedMuteCheckTimer) {
+        // KillTimer can leave a pending WM_TIMER in the message queue.
+        if (sessionLocked) {
+            updateCurrentOutput(OutputUpdate::mute);
+        }
+        return true;
+    }
     return false;
 }
 
-void onSessionLock()
+void onSessionLock(HWND window)
 {
     sessionLocked = true;
+    if (!SetTimer(window, lockedMuteCheckTimer, lockedMuteCheckIntervalMs, nullptr)) {
+        OutputDebugStringW(L"windows-automuter: failed to start locked mute check timer.\n");
+    }
     updateCurrentOutput(OutputUpdate::mute);
 }
 
-void onSessionUnlock()
+void onSessionUnlock(HWND window)
 {
     sessionLocked = false;
     systemSuspending = false;
+    KillTimer(window, lockedMuteCheckTimer);
     updateCurrentOutput(isAutoUnmuteEnabled() ? OutputUpdate::unmute : OutputUpdate::observe);
 }
 
