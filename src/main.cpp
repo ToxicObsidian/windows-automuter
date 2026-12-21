@@ -3,11 +3,14 @@
 #include <mmdeviceapi.h>
 #include <endpointvolume.h>
 
+#include "settings.h"
+#include "tray.h"
+
 namespace {
 
 constexpr wchar_t windowClassName[] = L"WindowsAutomuter";
 
-HRESULT muteDefaultOutput()
+HRESULT setDefaultOutputMute(bool muted)
 {
     IMMDeviceEnumerator* enumerator = nullptr;
     HRESULT result = CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr,
@@ -31,40 +34,54 @@ HRESULT muteDefaultOutput()
         return result;
     }
 
-    result = volume->SetMute(TRUE, nullptr);
+    result = volume->SetMute(muted ? TRUE : FALSE, nullptr);
     volume->Release();
     return result;
 }
 
-void muteOutput()
+void setOutputMute(bool muted)
 {
-    if (FAILED(muteDefaultOutput())) {
-        OutputDebugStringW(L"windows-automuter: failed to mute default output.\n");
+    if (FAILED(setDefaultOutputMute(muted))) {
+        OutputDebugStringW(muted ? L"windows-automuter: failed to mute default output.\n"
+                                 : L"windows-automuter: failed to unmute default output.\n");
     }
 }
 
 LRESULT CALLBACK windowProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam)
 {
+    if (handleTrayMessage(window, message, wParam, lParam)) {
+        return 0;
+    }
+
     switch (message) {
     case WM_CREATE:
         return WTSRegisterSessionNotification(window, NOTIFY_FOR_THIS_SESSION) ? 0 : -1;
 
     case WM_WTSSESSION_CHANGE:
         if (wParam == WTS_SESSION_LOCK) {
-            muteOutput();
+            setOutputMute(true);
+        } else if (wParam == WTS_SESSION_UNLOCK && isAutoUnmuteEnabled()) {
+            setOutputMute(false);
         }
         return 0;
 
     case WM_POWERBROADCAST:
         if (wParam == PBT_APMSUSPEND) {
-            muteOutput();
+            setOutputMute(true);
             return TRUE;
         }
         break;
 
     case WM_DESTROY:
+        removeTray(window);
         WTSUnRegisterSessionNotification(window);
         PostQuitMessage(0);
+        return 0;
+
+    case WM_ENDSESSION:
+        if (wParam) {
+            DestroyWindow(window);
+        }
         return 0;
     }
 
@@ -73,6 +90,8 @@ LRESULT CALLBACK windowProc(HWND window, UINT message, WPARAM wParam, LPARAM lPa
 
 int run(HINSTANCE instance)
 {
+    loadAutoUnmuteSetting();
+
     WNDCLASSW windowClass{};
     windowClass.lpfnWndProc = windowProc;
     windowClass.hInstance = instance;
@@ -87,6 +106,9 @@ int run(HINSTANCE instance)
     if (!window) {
         return 1;
     }
+
+    loadAutoStartupSetting();
+    initializeTray(window);
 
     MSG message{};
     BOOL result;
@@ -106,11 +128,22 @@ int run(HINSTANCE instance)
 
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int)
 {
+    HANDLE mutex = CreateMutexW(nullptr, FALSE, L"Local\\windows-automuter");
+    if (!mutex) {
+        return 1;
+    }
+    if (GetLastError() == ERROR_ALREADY_EXISTS) {
+        CloseHandle(mutex);
+        return 0;
+    }
+
     if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED))) {
+        CloseHandle(mutex);
         return 1;
     }
 
     const int result = run(instance);
     CoUninitialize();
+    CloseHandle(mutex);
     return result;
 }
