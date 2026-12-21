@@ -9,6 +9,20 @@
 namespace {
 
 using Path = wchar_t[32768];
+constexpr wchar_t configSection[] = L"automuter";
+
+struct ConfigEntry {
+    const wchar_t* key;
+    const wchar_t* legacySection;
+    const wchar_t* legacyKey;
+    const wchar_t* defaultValue;
+};
+
+constexpr ConfigEntry languageSetting{L"Language", L"General", L"Language", L"en"};
+constexpr ConfigEntry traySetting{L"TrayVisible", L"Tray", L"Visible", L"1"};
+constexpr ConfigEntry unmuteSetting{L"AutoUnmute", L"Audio", L"AutoUnmute", L"1"};
+constexpr ConfigEntry startupSetting{L"AutoStartup", L"Startup", L"AutoStartup", L"1"};
+
 bool autoUnmuteEnabled = true;
 Language currentLanguage = Language::english;
 
@@ -35,32 +49,52 @@ bool configPath(Path& path)
     return knownFolderFile(FOLDERID_Profile, L"windows-automuter.ini", path);
 }
 
-bool loadEnabledSetting(const wchar_t* section, const wchar_t* key)
+void loadSetting(const ConfigEntry& entry, wchar_t* value, DWORD capacity)
 {
     Path path;
     if (!configPath(path)) {
-        return true;
+        StringCchCopyW(value, capacity, entry.defaultValue);
+        return;
     }
 
-    wchar_t value[16]{};
-    GetPrivateProfileStringW(section, key, L"", value, ARRAYSIZE(value), path);
+    GetPrivateProfileStringW(configSection, entry.key, L"", value, capacity, path);
     if (value[0] == L'\0') {
-        if (!WritePrivateProfileStringW(section, key, L"1", path)) {
+        GetPrivateProfileStringW(entry.legacySection, entry.legacyKey, entry.defaultValue,
+                                 value, capacity, path);
+        if (value[0] == L'\0') {
+            StringCchCopyW(value, capacity, entry.defaultValue);
+        }
+        if (!WritePrivateProfileStringW(configSection, entry.key, value, path)) {
             OutputDebugStringW(L"windows-automuter: failed to initialize configuration.\n");
+            return;
         }
     }
+
+    // Only remove legacy data once the replacement value has been saved.
+    wchar_t legacyContents[32]{};
+    if (GetPrivateProfileSectionW(entry.legacySection, legacyContents, ARRAYSIZE(legacyContents), path) != 0 &&
+        WritePrivateProfileStringW(entry.legacySection, entry.legacyKey, nullptr, path) &&
+        GetPrivateProfileSectionW(entry.legacySection, legacyContents, ARRAYSIZE(legacyContents), path) == 0) {
+        WritePrivateProfileStringW(entry.legacySection, nullptr, nullptr, path);
+    }
+}
+
+bool loadEnabledSetting(const ConfigEntry& entry)
+{
+    wchar_t value[16]{};
+    loadSetting(entry, value, ARRAYSIZE(value));
     return !(value[0] == L'0' && value[1] == L'\0');
 }
 
-bool saveSetting(const wchar_t* section, const wchar_t* key, const wchar_t* value)
+bool saveSetting(const ConfigEntry& entry, const wchar_t* value)
 {
     Path path;
-    return configPath(path) && WritePrivateProfileStringW(section, key, value, path);
+    return configPath(path) && WritePrivateProfileStringW(configSection, entry.key, value, path);
 }
 
-bool saveEnabledSetting(const wchar_t* section, const wchar_t* key, bool enabled)
+bool saveEnabledSetting(const ConfigEntry& entry, bool enabled)
 {
-    return saveSetting(section, key, enabled ? L"1" : L"0");
+    return saveSetting(entry, enabled ? L"1" : L"0");
 }
 
 bool startupPath(Path& path, DWORD flags = KF_FLAG_DONT_VERIFY)
@@ -187,18 +221,11 @@ bool synchronizeStartupShortcut(bool enabled)
 
 void loadLanguageSetting()
 {
-    currentLanguage = Language::english;
-
-    Path path;
-    if (!configPath(path)) {
-        return;
-    }
-
     wchar_t value[32]{};
-    GetPrivateProfileStringW(L"General", L"Language", L"", value, ARRAYSIZE(value), path);
+    loadSetting(languageSetting, value, ARRAYSIZE(value));
     currentLanguage = languageFromCode(value);
     const wchar_t* code = getTranslation(currentLanguage).code;
-    if (wcscmp(value, code) != 0 && !WritePrivateProfileStringW(L"General", L"Language", code, path)) {
+    if (wcscmp(value, code) != 0 && !saveSetting(languageSetting, code)) {
         OutputDebugStringW(L"windows-automuter: failed to initialize language setting.\n");
     }
 }
@@ -210,7 +237,7 @@ Language getLanguage()
 
 bool saveLanguageSetting(Language language)
 {
-    if (!saveSetting(L"General", L"Language", getTranslation(language).code)) {
+    if (!saveSetting(languageSetting, getTranslation(language).code)) {
         return false;
     }
 
@@ -220,17 +247,17 @@ bool saveLanguageSetting(Language language)
 
 bool loadTrayVisibility()
 {
-    return loadEnabledSetting(L"Tray", L"Visible");
+    return loadEnabledSetting(traySetting);
 }
 
 bool saveTrayVisibility(bool visible)
 {
-    return saveEnabledSetting(L"Tray", L"Visible", visible);
+    return saveEnabledSetting(traySetting, visible);
 }
 
 void loadAutoUnmuteSetting()
 {
-    autoUnmuteEnabled = loadEnabledSetting(L"Audio", L"AutoUnmute");
+    autoUnmuteEnabled = loadEnabledSetting(unmuteSetting);
 }
 
 bool isAutoUnmuteEnabled()
@@ -240,7 +267,7 @@ bool isAutoUnmuteEnabled()
 
 bool saveAutoUnmuteSetting(bool enabled)
 {
-    if (!saveEnabledSetting(L"Audio", L"AutoUnmute", enabled)) {
+    if (!saveEnabledSetting(unmuteSetting, enabled)) {
         return false;
     }
 
@@ -250,7 +277,7 @@ bool saveAutoUnmuteSetting(bool enabled)
 
 void loadAutoStartupSetting()
 {
-    const bool enabled = loadEnabledSetting(L"Startup", L"AutoStartup");
+    const bool enabled = loadEnabledSetting(startupSetting);
     if (!synchronizeStartupShortcut(enabled)) {
         OutputDebugStringW(L"windows-automuter: failed to synchronize startup shortcut.\n");
     }
@@ -269,7 +296,7 @@ bool isStartupRegistered()
 
 bool setStartupEnabled(bool enabled)
 {
-    if (!saveEnabledSetting(L"Startup", L"AutoStartup", enabled)) {
+    if (!saveEnabledSetting(startupSetting, enabled)) {
         return false;
     }
 

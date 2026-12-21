@@ -35,22 +35,18 @@ cmake --build build
 首次运行时自动创建 `%USERPROFILE%\windows-automuter.ini`，默认内容为：
 
 ```ini
-[General]
+[automuter]
 Language=en
-
-[Tray]
-Visible=1
-
-[Audio]
+TrayVisible=1
 AutoUnmute=1
-
-[Startup]
 AutoStartup=1
 ```
 
+旧版配置中的四个设置项在升级后会自动迁移到 `[automuter]`，其中 `Visible` 更名为 `TrayVisible`，已有取值会保留。
+
 `Language` 支持 `en`（英语）、`zh-Hans`（简体中文）及 `zh-Hant`（繁体中文）。已有配置文件缺少此项，或语言代码无效时，程序使用并保存默认值 `en`。
 
-`Visible=1` 表示显示托盘，`Visible=0` 表示隐藏托盘。隐藏后可通过任务管理器结束 `automuter.exe` 进程，将 `Visible` 改为 `1`，然后重新运行程序以恢复托盘图标。
+`TrayVisible=1` 表示显示托盘，`TrayVisible=0` 表示隐藏托盘。隐藏后可通过任务管理器结束 `automuter.exe` 进程，将 `TrayVisible` 改为 `1`，然后重新运行程序以恢复托盘图标。
 
 `AutoUnmute=1` 表示在用户解锁会话后自动解除静音，`AutoUnmute=0` 表示保持静音。已有配置文件缺少此项时，程序会在启动时补充默认值 `1`。仅在系统唤醒后完成会话解锁时才触发自动解除静音。
 
