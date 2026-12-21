@@ -137,10 +137,12 @@ bool handleTrayMessage(HWND window, UINT message, WPARAM wParam, LPARAM lParam)
 
     if (trayVisible) {
         const UINT event = LOWORD(lParam);
-        if (version4 && (event == WM_CONTEXTMENU || event == NIN_SELECT || event == NIN_KEYSELECT)) {
+        if (version4 && (event == NIN_SELECT || event == NIN_KEYSELECT)) {
             POINT position{GET_X_LPARAM(wParam), GET_Y_LPARAM(wParam)};
             showMenu(window, position);
-        } else if (!version4 && (event == WM_RBUTTONUP || event == WM_LBUTTONUP)) {
+        } else if ((version4 && event == WM_CONTEXTMENU) ||
+                   (!version4 && (event == WM_RBUTTONUP || event == WM_LBUTTONUP))) {
+            // Version 4 does not define coordinates in wParam for WM_CONTEXTMENU.
             POINT position{};
             if (GetCursorPos(&position)) {
                 showMenu(window, position);
