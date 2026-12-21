@@ -1,0 +1,54 @@
+# windows-automuter
+
+[English](README.md)
+
+一个轻量的 Windows 后台工具，在用户锁屏或电脑进入睡眠时自动静音默认播放设备，并可在用户解锁会话时自动解除静音。
+
+## 支持的 Windows 版本
+
+- Windows 10（x64）
+- Windows 11（x64）
+
+程序使用上述 Windows 版本自带的 Universal CRT。参见 [Microsoft Universal CRT 部署说明](https://learn.microsoft.com/en-us/cpp/windows/universal-crt-deployment)。
+
+## 构建
+
+使用 CMake 和 MinGW-w64，并确保两者均可通过 `PATH` 调用。
+
+```powershell
+cmake -S . -B build -G "MinGW Makefiles" -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+```
+
+## 使用
+
+运行 `build/automuter.exe`，点击系统托盘图标打开菜单。
+
+- **自动解除静音** — 解锁会话时自动解除默认播放设备的静音。
+- **自启动** — 切换登录时自动启动的状态，勾选表示已注册自启动。
+- **隐藏托盘** — 隐藏图标，程序继续在后台运行。
+- **语言** — 切换英语、简体中文或繁体中文。
+- **退出 automuter** — 结束程序。
+
+自启动通过当前用户 Startup 文件夹（`shell:startup`）中的 `windows-automuter.lnk` 管理。启用时，每次启动程序都会刷新快捷方式。快捷方式使用 Windows PowerShell 启动程序，在可执行文件缺失时自动删除自身。
+
+## 配置文件
+
+首次运行时自动创建 `%USERPROFILE%\windows-automuter.ini`，默认配置如下。
+
+```ini
+[automuter]
+Language=en
+TrayVisible=1
+AutoUnmute=1
+AutoStartup=1
+```
+
+| 键 | 取值 |
+| --- | --- |
+| `Language` | `en`（英语）、`zh-Hans`（简体中文）、`zh-Hant`（繁体中文） |
+| `TrayVisible` | `1` 显示托盘图标，`0` 隐藏图标 |
+| `AutoUnmute` | `1` 解锁时自动解除静音，`0` 手动解除静音 |
+| `AutoStartup` | `1` 启用自启动，`0` 禁用自启动 |
+
+通过托盘菜单更改的设置立即生效并自动保存。若要恢复隐藏的托盘图标，可通过任务管理器结束 `automuter.exe`，将 `TrayVisible` 改为 `1` 后重新运行程序。
