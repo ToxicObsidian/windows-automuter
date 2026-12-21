@@ -1,8 +1,7 @@
 #include <windows.h>
 #include <wtsapi32.h>
-#include <mmdeviceapi.h>
-#include <endpointvolume.h>
 
+#include "audio.h"
 #include "settings.h"
 #include "tray.h"
 
@@ -10,46 +9,25 @@ namespace {
 
 constexpr wchar_t windowClassName[] = L"WindowsAutomuter";
 
-HRESULT setDefaultOutputMute(bool muted)
+bool isCurrentSessionLocked()
 {
-    IMMDeviceEnumerator* enumerator = nullptr;
-    HRESULT result = CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr,
-                                      CLSCTX_ALL, IID_PPV_ARGS(&enumerator));
-    if (FAILED(result)) {
-        return result;
+    LPWSTR buffer = nullptr;
+    DWORD bytes = 0;
+    if (!WTSQuerySessionInformationW(WTS_CURRENT_SERVER_HANDLE, WTS_CURRENT_SESSION,
+                                     WTSSessionInfoEx, &buffer, &bytes)) {
+        return false;
     }
 
-    IMMDevice* device = nullptr;
-    result = enumerator->GetDefaultAudioEndpoint(eRender, eMultimedia, &device);
-    enumerator->Release();
-    if (FAILED(result)) {
-        return result;
-    }
-
-    IAudioEndpointVolume* volume = nullptr;
-    result = device->Activate(__uuidof(IAudioEndpointVolume), CLSCTX_ALL,
-                              nullptr, reinterpret_cast<void**>(&volume));
-    device->Release();
-    if (FAILED(result)) {
-        return result;
-    }
-
-    result = volume->SetMute(muted ? TRUE : FALSE, nullptr);
-    volume->Release();
-    return result;
-}
-
-void setOutputMute(bool muted)
-{
-    if (FAILED(setDefaultOutputMute(muted))) {
-        OutputDebugStringW(muted ? L"windows-automuter: failed to mute default output.\n"
-                                 : L"windows-automuter: failed to unmute default output.\n");
-    }
+    const auto* info = reinterpret_cast<const WTSINFOEXW*>(buffer);
+    const bool locked = buffer && bytes >= sizeof(WTSINFOEXW) && info->Level == 1 &&
+                        info->Data.WTSInfoExLevel1.SessionFlags == WTS_SESSIONSTATE_LOCK;
+    WTSFreeMemory(buffer);
+    return locked;
 }
 
 LRESULT CALLBACK windowProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam)
 {
-    if (handleTrayMessage(window, message, wParam, lParam)) {
+    if (handleTrayMessage(window, message, wParam, lParam) || handleAudioMessage(window, message, wParam)) {
         return 0;
     }
 
@@ -59,20 +37,25 @@ LRESULT CALLBACK windowProc(HWND window, UINT message, WPARAM wParam, LPARAM lPa
 
     case WM_WTSSESSION_CHANGE:
         if (wParam == WTS_SESSION_LOCK) {
-            setOutputMute(true);
-        } else if (wParam == WTS_SESSION_UNLOCK && isAutoUnmuteEnabled()) {
-            setOutputMute(false);
+            onSessionLock();
+        } else if (wParam == WTS_SESSION_UNLOCK) {
+            onSessionUnlock();
         }
         return 0;
 
     case WM_POWERBROADCAST:
         if (wParam == PBT_APMSUSPEND) {
-            setOutputMute(true);
+            onSystemSuspend();
+            return TRUE;
+        }
+        if (wParam == PBT_APMRESUMEAUTOMATIC || wParam == PBT_APMRESUMESUSPEND) {
+            onSystemResume();
             return TRUE;
         }
         break;
 
     case WM_DESTROY:
+        stopAudio(window);
         removeTray(window);
         WTSUnRegisterSessionNotification(window);
         PostQuitMessage(0);
@@ -108,6 +91,7 @@ int run(HINSTANCE instance)
         return 1;
     }
 
+    initializeAudio(window, isCurrentSessionLocked());
     loadAutoStartupSetting();
     initializeTray(window);
 

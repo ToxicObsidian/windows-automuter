@@ -24,7 +24,9 @@ cmake --build build
 
 Run `build/automuter.exe`. Click its system tray icon to access the menu.
 
-- **Auto unmute** — Automatically unmute the default playback device when the session is unlocked.
+The application monitors changes to the default playback device. Devices selected while the session is locked are muted automatically. During the same application session, switching back to a device muted by automuter restores its sound if the Windows session is unlocked and **Auto unmute** is enabled.
+
+- **Auto unmute** — Automatically unmute the default playback device on session unlock and when returning to an automatically muted device.
 - **Autostart** — Toggle automatic startup at sign-in. A checkmark indicates that startup is registered.
 - **Hide tray icon** — Hide the icon while the application continues running in the background.
 - **Language** — Switch between English, Simplified Chinese, and Traditional Chinese.
@@ -48,7 +50,7 @@ AutoStartup=1
 | --- | --- |
 | `Language` | `en` (English), `zh-Hans` (Simplified Chinese), `zh-Hant` (Traditional Chinese) |
 | `TrayVisible` | `1` show the tray icon, `0` hide it |
-| `AutoUnmute` | `1` automatically unmute on unlock, `0` unmute manually |
+| `AutoUnmute` | `1` automatically unmute on unlock or when returning to a device muted by automuter, `0` unmute manually |
 | `AutoStartup` | `1` enable autostart, `0` disable it |
 
 Changes made through the tray menu take effect immediately and are saved automatically. To restore a hidden tray icon, exit `automuter.exe` using Task Manager, set `TrayVisible=1`, and restart the application.
