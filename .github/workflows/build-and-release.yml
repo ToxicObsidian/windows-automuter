@@ -54,6 +54,7 @@ jobs:
           name: automuter-windows-x64
           path: build/automuter.exe
           if-no-files-found: error
+          overwrite: true
 
   release:
     name: Publish release
