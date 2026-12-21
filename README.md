@@ -13,7 +13,7 @@ The application uses the Universal CRT included with these versions of Windows. 
 
 ## Build
 
-Use CMake and MinGW-w64, with both available in `PATH`.
+Use CMake and MinGW-w64, with both available in `PATH`. The experimental pseudo-SMTC branch also requires the C++/WinRT headers from a Windows SDK supporting Windows 10 version 1809 or later and a C++20 compiler.
 
 ```powershell
 cmake -S . -B build -G "MinGW Makefiles" -DCMAKE_BUILD_TYPE=Release
@@ -33,6 +33,10 @@ The application monitors changes to the default playback device. Devices selecte
 - **Exit automuter** — Stop the application.
 
 Autostart is managed through `windows-automuter.lnk` in the current user's Startup folder (`shell:startup`). When enabled, the shortcut is refreshed each time the application starts. It uses Windows PowerShell to launch the executable and automatically removes itself if the executable is missing.
+
+### Experimental media placeholder
+
+On session lock, the application pauses the current playing GSMTC session and advertises a temporary SMTC session with the title `automuter` and artist `Session locked`. On unlock, it removes the placeholder and attempts to resume the media session it paused. Windows controls which media session is displayed in its media UI.
 
 ## Configuration
 

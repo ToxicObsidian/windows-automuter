@@ -2,6 +2,7 @@
 #include <wtsapi32.h>
 
 #include "audio.h"
+#include "pseudo_smtc.h"
 #include "settings.h"
 #include "tray.h"
 
@@ -27,7 +28,8 @@ bool isCurrentSessionLocked()
 
 LRESULT CALLBACK windowProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam)
 {
-    if (handleTrayMessage(window, message, wParam, lParam) || handleAudioMessage(window, message, wParam)) {
+    if (handleTrayMessage(window, message, wParam, lParam) || handleAudioMessage(window, message, wParam) ||
+        handlePseudoSmtcMessage(window, message, wParam)) {
         return 0;
     }
 
@@ -38,8 +40,10 @@ LRESULT CALLBACK windowProc(HWND window, UINT message, WPARAM wParam, LPARAM lPa
     case WM_WTSSESSION_CHANGE:
         if (wParam == WTS_SESSION_LOCK) {
             onSessionLock(window);
+            lockPseudoSmtc(window);
         } else if (wParam == WTS_SESSION_UNLOCK) {
             onSessionUnlock(window);
+            unlockPseudoSmtc(window);
         }
         return 0;
 
@@ -55,6 +59,7 @@ LRESULT CALLBACK windowProc(HWND window, UINT message, WPARAM wParam, LPARAM lPa
         break;
 
     case WM_DESTROY:
+        stopPseudoSmtc(window);
         stopAudio(window);
         removeTray(window);
         WTSUnRegisterSessionNotification(window);
@@ -91,7 +96,9 @@ int run(HINSTANCE instance)
         return 1;
     }
 
-    initializeAudio(window, isCurrentSessionLocked());
+    const bool locked = isCurrentSessionLocked();
+    initializeAudio(window, locked);
+    initializePseudoSmtc(window, locked);
     loadAutoStartupSetting();
     initializeTray(window);
 

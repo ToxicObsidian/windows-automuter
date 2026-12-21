@@ -13,7 +13,7 @@
 
 ## 构建
 
-使用 CMake 和 MinGW-w64，并确保两者均可通过 `PATH` 调用。
+使用 CMake 和 MinGW-w64，并确保两者均可通过 `PATH` 调用。Pseudo-SMTC 实验分支还需要支持 Windows 10 1809 或更高版本的 Windows SDK 中的 C++/WinRT 头文件，以及 C++20 编译器。
 
 ```powershell
 cmake -S . -B build -G "MinGW Makefiles" -DCMAKE_BUILD_TYPE=Release
@@ -33,6 +33,10 @@ cmake --build build
 - **退出 automuter** — 结束程序。
 
 自启动通过当前用户 Startup 文件夹（`shell:startup`）中的 `windows-automuter.lnk` 管理。启用时，每次启动程序都会刷新快捷方式。快捷方式使用 Windows PowerShell 启动程序，在可执行文件缺失时自动删除自身。
+
+### 实验性媒体占位会话
+
+锁屏时通过 GSMTC 暂停当前正在播放的媒体会话，并发布标题为 `automuter`、副标题为 `Session locked` 的临时 SMTC 会话。解锁时移除占位会话，并尝试恢复本次由程序暂停的媒体会话。媒体界面最终显示哪个会话由 Windows 决定。
 
 ## 配置文件
 
