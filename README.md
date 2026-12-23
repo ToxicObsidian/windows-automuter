@@ -13,7 +13,7 @@ The application uses the Universal CRT included with these versions of Windows. 
 
 ## Build
 
-Use CMake and MinGW-w64, with both available in `PATH`. The experimental pseudo-SMTC branch also requires the C++/WinRT headers from a Windows SDK supporting Windows 10 version 1809 or later and a C++20 compiler.
+Use CMake, Git, and MinGW-w64, with all three available in `PATH`. Media control requires the C++/WinRT headers from a Windows SDK supporting Windows 10 version 1809 or later and a C++20 compiler.
 
 ```powershell
 cmake -S . -B build -G "MinGW Makefiles" -DCMAKE_BUILD_TYPE=Release
@@ -22,7 +22,7 @@ cmake --build build
 
 ## Usage
 
-Run `build/automuter.exe`. Click its system tray icon to access the menu.
+Run `build/automuter.exe`. Click its system tray icon to access the menu, which displays the build version at the top.
 
 The application monitors changes to the default playback device. Devices selected while the session is locked are muted automatically. During a lock, the application also checks the default device every five seconds and mutes it again if necessary. During the same application session, switching back to a device muted by automuter restores its sound if the Windows session is unlocked and **Auto unmute** is enabled.
 
@@ -36,7 +36,7 @@ Autostart is managed through `windows-automuter.lnk` in the current user's Start
 
 ### Experimental media placeholder
 
-On session lock, the application pauses the current playing GSMTC session and advertises a temporary SMTC session with the title `automuter` and artist `Session locked`. On unlock, it removes the placeholder and attempts to resume the media session it paused. Windows controls which media session is displayed in its media UI.
+On session lock, the application pauses the current playing GSMTC session and advertises a temporary SMTC session. On unlock, it removes the placeholder and attempts to resume the media session it paused. Windows controls which media session is displayed in its media UI.
 
 ## Configuration
 
@@ -58,3 +58,27 @@ AutoStartup=1
 | `AutoStartup` | `1` enable autostart, `0` disable it |
 
 Changes made through the tray menu take effect immediately and are saved automatically. To restore a hidden tray icon, exit `automuter.exe` using Task Manager, set `TrayVisible=1`, and restart the application.
+
+### Optional SMTC metadata
+
+Add any of these settings under `[SMTC]` to customize the next placeholder. The section and all its keys are optional and case-insensitive.
+
+```ini
+[SMTC]
+title=sample track
+subtitle=sample track
+artist=unknown artists
+album_title=sample track
+album_artist=unknown artists
+album_track_count=1
+genres=
+playback_type=music
+track_number=1
+thumbnail=
+```
+
+- `genres` is a semicolon-separated list, for example `pop;modern;edm`.
+- `playback_type` accepts `unknown` (0), `music` (1), `video` (2), or `image` (3). The default is `music`. Music supports title, artist, album fields, track number, and genres. Video supports title, subtitle, and genres. Image supports title and subtitle. Unknown publishes a session without type-specific metadata.
+- `thumbnail` is an optional local image path, for example `C:\Users\Administrator\Desktop\thumb.png`. A missing or invalid path leaves the thumbnail unset.
+
+UTF-8 and UTF-16 configuration files support Unicode media metadata.

@@ -1,6 +1,7 @@
 #include "tray.h"
 #include "settings.h"
 #include "resource.h"
+#include "automuter_version.h"
 
 #include <shellapi.h>
 #include <windowsx.h>
@@ -66,6 +67,9 @@ void showMenu(HWND window, POINT position)
 
     const Language language = getLanguage();
     const Translation& text = getTranslation(language);
+
+    AppendMenuW(menu, MF_STRING | MF_GRAYED, 0, L"automuter " AUTOMUTER_VERSION);
+    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
 
     AppendMenuW(menu, MF_STRING | (isAutoUnmuteEnabled() ? MF_CHECKED : MF_UNCHECKED),
                 autoUnmuteCommand, text.autoUnmute);

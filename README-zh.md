@@ -13,7 +13,7 @@
 
 ## 构建
 
-使用 CMake 和 MinGW-w64，并确保两者均可通过 `PATH` 调用。Pseudo-SMTC 实验分支还需要支持 Windows 10 1809 或更高版本的 Windows SDK 中的 C++/WinRT 头文件，以及 C++20 编译器。
+使用 CMake、Git 和 MinGW-w64，并确保均可通过 `PATH` 调用。媒体控制需要支持 Windows 10 1809 或更高版本的 Windows SDK 中的 C++/WinRT 头文件，以及 C++20 编译器。
 
 ```powershell
 cmake -S . -B build -G "MinGW Makefiles" -DCMAKE_BUILD_TYPE=Release
@@ -22,7 +22,7 @@ cmake --build build
 
 ## 使用
 
-运行 `build/automuter.exe`，点击系统托盘图标打开菜单。
+运行 `build/automuter.exe`，点击系统托盘图标打开菜单，菜单顶部显示构建版本号。
 
 程序会监听默认播放设备的切换。锁屏期间切入的设备会自动静音，并且每 5 秒检查当前默认设备的静音状态，必要时重新静音。程序在本次运行中记录被 automuter 静音的设备，解锁后重新切回这些设备时，若开启自动解除静音，则恢复其声音。
 
@@ -36,7 +36,7 @@ cmake --build build
 
 ### 实验性媒体占位会话
 
-锁屏时通过 GSMTC 暂停当前正在播放的媒体会话，并发布标题为 `automuter`、副标题为 `Session locked` 的临时 SMTC 会话。解锁时移除占位会话，并尝试恢复本次由程序暂停的媒体会话。媒体界面最终显示哪个会话由 Windows 决定。
+锁屏时通过 GSMTC 暂停当前正在播放的媒体会话，并发布临时 SMTC 会话。解锁时移除占位会话，并尝试恢复本次由程序暂停的媒体会话。媒体界面最终显示哪个会话由 Windows 决定。
 
 ## 配置文件
 
@@ -58,3 +58,27 @@ AutoStartup=1
 | `AutoStartup` | `1` 启用自启动，`0` 禁用自启动 |
 
 通过托盘菜单更改的设置立即生效并自动保存。若要恢复隐藏的托盘图标，可通过任务管理器结束 `automuter.exe`，将 `TrayVisible` 改为 `1` 后重新运行程序。
+
+### 可选 SMTC 元数据
+
+可在 `[SMTC]` 中设置下次占位会话的媒体信息。区段及所有键均为可选且大小写不敏感。
+
+```ini
+[SMTC]
+title=sample track
+subtitle=sample track
+artist=unknown artists
+album_title=sample track
+album_artist=unknown artists
+album_track_count=1
+genres=
+playback_type=music
+track_number=1
+thumbnail=
+```
+
+- `genres` 使用半角分号分隔，例如 `pop;modern;edm`。
+- `playback_type` 支持 `unknown`（0）、`music`（1）、`video`（2）、`image`（3），默认为 `music`。音乐支持标题、艺术家、专辑字段、曲目编号和流派，视频支持标题、副标题和流派，图像支持标题和副标题。Unknown 会发布无类型专属元数据的会话。
+- `thumbnail` 为可选的本地图片路径，例如 `C:\Users\Administrator\Desktop\thumb.png`。路径缺失或无效时省略缩略图。
+
+使用 UTF-8 或 UTF-16 编码的配置文件可以填写 Unicode 媒体信息。

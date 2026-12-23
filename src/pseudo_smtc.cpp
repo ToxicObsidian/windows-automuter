@@ -1,10 +1,15 @@
 #include "pseudo_smtc.h"
+#include "settings.h"
 
+#include <shcore.h>
 #include <systemmediatransportcontrolsinterop.h>
 #include <strsafe.h>
 #include <winrt/Windows.Foundation.h>
+#include <winrt/Windows.Foundation.Collections.h>
 #include <winrt/Windows.Media.h>
 #include <winrt/Windows.Media.Control.h>
+#include <winrt/Windows.Storage.h>
+#include <winrt/Windows.Storage.Streams.h>
 #include <cwchar>
 #include <utility>
 
@@ -57,6 +62,72 @@ void hidePlaceholder()
     placeholder = nullptr;
 }
 
+void applyPlaceholderMetadata(const SystemMediaTransportControlsDisplayUpdater& updater,
+                              const SmtcSettings& settings)
+{
+    switch (settings.playbackType) {
+    case SmtcPlaybackType::music: {
+        updater.Type(MediaPlaybackType::Music);
+        const auto properties = updater.MusicProperties();
+        properties.Title(settings.title);
+        properties.Artist(settings.artist);
+        properties.AlbumTitle(settings.albumTitle);
+        properties.AlbumArtist(settings.albumArtist);
+        properties.AlbumTrackCount(settings.albumTrackCount);
+        properties.TrackNumber(settings.trackNumber);
+        const auto genres = properties.Genres();
+        for (const auto& genre : settings.genres) {
+            genres.Append(genre);
+        }
+        break;
+    }
+    case SmtcPlaybackType::video: {
+        updater.Type(MediaPlaybackType::Video);
+        const auto properties = updater.VideoProperties();
+        properties.Title(settings.title);
+        properties.Subtitle(settings.subtitle);
+        const auto genres = properties.Genres();
+        for (const auto& genre : settings.genres) {
+            genres.Append(genre);
+        }
+        break;
+    }
+    case SmtcPlaybackType::image: {
+        updater.Type(MediaPlaybackType::Image);
+        const auto properties = updater.ImageProperties();
+        properties.Title(settings.title);
+        properties.Subtitle(settings.subtitle);
+        break;
+    }
+    case SmtcPlaybackType::unknown:
+        // ClearAll leaves the type unknown. Windows rejects explicitly setting Unknown.
+        break;
+    }
+}
+
+void applyPlaceholderThumbnail(const SystemMediaTransportControlsDisplayUpdater& updater,
+                               const std::wstring& path)
+{
+    if (path.empty()) {
+        return;
+    }
+    const DWORD attributes = GetFileAttributesW(path.c_str());
+    if (attributes == INVALID_FILE_ATTRIBUTES || (attributes & FILE_ATTRIBUTE_DIRECTORY)) {
+        return;
+    }
+
+    using namespace winrt::Windows::Storage;
+    using namespace winrt::Windows::Storage::Streams;
+    try {
+        IRandomAccessStream stream{nullptr};
+        winrt::check_hresult(CreateRandomAccessStreamOnFile(path.c_str(), static_cast<DWORD>(FileAccessMode::Read),
+                                                            winrt::guid_of<IRandomAccessStream>(), winrt::put_abi(stream)));
+        updater.Thumbnail(RandomAccessStreamReference::CreateFromStream(stream));
+    } catch (const winrt::hresult_error& error) {
+        logWinrtError(L"load placeholder thumbnail", error);
+    }
+}
+
 void showPlaceholder(HWND window)
 {
     try {
@@ -67,9 +138,9 @@ void showPlaceholder(HWND window)
 
         auto updater = placeholder.DisplayUpdater();
         updater.ClearAll();
-        updater.Type(MediaPlaybackType::Music);
-        updater.MusicProperties().Title(L"automuter");
-        updater.MusicProperties().Artist(L"Session locked");
+        const auto settings = loadSmtcSettings();
+        applyPlaceholderMetadata(updater, settings);
+        applyPlaceholderThumbnail(updater, settings.thumbnail);
         updater.Update();
 
         // Advertise an active media session so Windows can select the placeholder.
